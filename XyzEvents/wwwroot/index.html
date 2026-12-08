@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XYZ Events Pvt Ltd — Event Management System</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<nav class="navbar navbar-dark bg-dark px-4">
+  <span class="navbar-brand fw-bold">XYZ Events Portal</span>
+  <div id="userBar" class="text-white small"></div>
+</nav>
+
+<div class="container py-4">
+  <div id="alertBox" class="alert d-none" role="alert"></div>
+
+  <!-- Auth Section -->
+  <div id="authSection" class="row justify-content-center">
+    <div class="col-md-5">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h5 class="card-title mb-3">Sign In</h5>
+          <input id="loginEmail" class="form-control mb-2" placeholder="Email" value="user@xyzevents.com">
+          <input id="loginPass" type="password" class="form-control mb-3" placeholder="Password" value="User@123">
+          <button onclick="login()" class="btn btn-primary w-100 mb-3">Login</button>
+          <div class="d-flex gap-1 flex-wrap mb-3">
+            <button class="btn btn-outline-secondary btn-sm" onclick="fillLogin('admin@xyzevents.com','Admin@123')">Demo Admin</button>
+            <button class="btn btn-outline-secondary btn-sm" onclick="fillLogin('organiser@xyzevents.com','Organiser@123')">Demo Organiser</button>
+            <button class="btn btn-outline-secondary btn-sm" onclick="fillLogin('user@xyzevents.com','User@123')">Demo Participant</button>
+          </div>
+          <hr>
+          <h6>New Participant? Register</h6>
+          <input id="regName" class="form-control mb-2" placeholder="Full Name">
+          <input id="regEmail" class="form-control mb-2" placeholder="Email">
+          <input id="regPass" type="password" class="form-control mb-2" placeholder="Password (e.g. Pass@123)">
+          <button onclick="register()" class="btn btn-success w-100 btn-sm">Create Account</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- App Dashboard -->
+  <div id="appSection" class="d-none">
+    <!-- Admin Role Assignment -->
+    <div id="adminPanel" class="card mb-4 d-none border-danger">
+      <div class="card-header bg-danger text-white fw-bold">Super Admin — Role Management</div>
+      <div class="card-body row g-2">
+        <div class="col-md-5"><input id="roleEmail" class="form-control" placeholder="User Email"></div>
+        <div class="col-md-4">
+          <select id="roleSelect" class="form-select">
+            <option value="EventOrganiser">EventOrganiser</option>
+            <option value="Participant">Participant</option>
+            <option value="SuperAdmin">SuperAdmin</option>
+          </select>
+        </div>
+        <div class="col-md-3"><button onclick="assignRole()" class="btn btn-danger w-100">Assign Role</button></div>
+      </div>
+    </div>
+
+    <!-- Organiser / Admin Reports & Event Creation -->
+    <div id="organiserPanel" class="d-none">
+      <div class="card mb-4">
+        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+          <span class="fw-bold">Reports & Analytics Dashboard</span>
+          <button onclick="downloadCsv()" class="btn btn-light btn-sm">Export Participants CSV</button>
+        </div>
+        <div class="card-body">
+          <div id="kpiRow" class="row text-center mb-3"></div>
+          <table class="table table-sm table-bordered">
+            <thead><tr><th>Event</th><th>Status</th><th>Booked / Cap</th><th>Occupancy</th></tr></thead>
+            <tbody id="reportTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card mb-4">
+        <div class="card-header fw-bold">Create New Event</div>
+        <div class="card-body row g-2">
+          <div class="col-md-4"><input id="evTitle" class="form-control" placeholder="Event Title"></div>
+          <div class="col-md-4"><input id="evLoc" class="form-control" placeholder="Location"></div>
+          <div class="col-md-2"><input id="evCap" type="number" class="form-control" placeholder="Capacity" value="25"></div>
+          <div class="col-md-2"><input id="evDate" type="date" class="form-control"></div>
+          <div class="col-md-9"><input id="evDesc" class="form-control" placeholder="Description"></div>
+          <div class="col-md-3 d-flex align-items-center gap-2">
+            <input type="checkbox" id="evPub" checked> <label for="evPub">Publish Now</label>
+            <button onclick="createEvent()" class="btn btn-success ms-auto">Create</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Events List -->
+    <h4 class="mb-3">Events</h4>
+    <div id="eventsList" class="row g-3 mb-4"></div>
+
+    <!-- Participant Booking History -->
+    <div id="participantPanel" class="d-none">
+      <h4 class="mb-3">My Booking History</h4>
+      <table class="table bg-white shadow-sm">
+        <thead><tr><th>Event</th><th>Event Date</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody id="historyTable"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+let auth = JSON.parse(localStorage.getItem('xyz_auth') || 'null');
+
+function showAlert(msg, type = 'info') {
+  const el = document.getElementById('alertBox');
+  el.className = `alert alert-${type}`;
+  el.textContent = msg;
+  setTimeout(() => el.classList.add('d-none'), 4000);
+}
+
+function fillLogin(e, p) {
+  document.getElementById('loginEmail').value = e;
+  document.getElementById('loginPass').value = p;
+}
+
+async function api(url, method = 'GET', body = null) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (auth?.token) headers['Authorization'] = `Bearer ${auth.token}`;
+  const res = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : null });
+  if (!res.ok) throw new Error(await res.text() || res.statusText);
+  return res.headers.get('content-type')?.includes('application/json') ? res.json() : res.text();
+}
+
+async function login() {
+  try {
+    auth = await api('/api/auth/login', 'POST', {
+      email: document.getElementById('loginEmail').value,
+      password: document.getElementById('loginPass').value
+    });
+    localStorage.setItem('xyz_auth', JSON.stringify(auth));
+    renderApp();
+  } catch (e) { showAlert(e.message, 'danger'); }
+}
+
+async function register() {
+  try {
+    await api('/api/auth/register', 'POST', {
+      fullName: document.getElementById('regName').value,
+      email: document.getElementById('regEmail').value,
+      password: document.getElementById('regPass').value
+    });
+    showAlert('Account created! You can now log in.', 'success');
+  } catch (e) { showAlert(e.message, 'danger'); }
+}
+
+function logout() {
+  localStorage.removeItem('xyz_auth');
+  auth = null;
+  location.reload();
+}
+
+async function renderApp() {
+  if (!auth) return;
+  document.getElementById('authSection').classList.add('d-none');
+  document.getElementById('appSection').classList.remove('d-none');
+  document.getElementById('userBar').innerHTML = `${auth.fullName} (${auth.role}) <button onclick="logout()" class="btn btn-sm btn-outline-light ms-2">Logout</button>`;
+
+  const isAdmin = auth.role === 'SuperAdmin';
+  const isOrg = auth.role === 'EventOrganiser' || isAdmin;
+
+  document.getElementById('adminPanel').classList.toggle('d-none', !isAdmin);
+  document.getElementById('organiserPanel').classList.toggle('d-none', !isOrg);
+  document.getElementById('participantPanel').classList.toggle('d-none', isOrg);
+
+  await loadEvents();
+  if (isOrg) await loadReports();
+  else await loadHistory();
+}
+
+async function loadEvents() {
+  const events = await api('/api/events');
+  const isOrg = auth.role === 'EventOrganiser' || auth.role === 'SuperAdmin';
+  document.getElementById('eventsList').innerHTML = events.map(e => {
+    const seatsLeft = e.maxCapacity - e.bookedCount;
+    return `
+    <div class="col-md-4">
+      <div class="card h-100 shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between">
+            <h5 class="card-title">${e.title}</h5>
+            <span class="badge ${seatsLeft > 0 ? 'bg-success' : 'bg-danger'}">${seatsLeft} seats left</span>
+          </div>
+          <p class="small text-muted mb-1">${new Date(e.eventDate).toDateString()} • ${e.location}</p>
+          <p class="card-text small">${e.description}</p>
+          ${!isOrg ? `<button onclick="bookEvent(${e.id})" class="btn btn-primary btn-sm" ${seatsLeft <= 0 ? 'disabled' : ''}>Register</button>` :
+            `<button onclick="togglePublish(${e.id})" class="btn btn-outline-secondary btn-sm">${e.isPublished ? 'Unpublish' : 'Publish'}</button>`}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function bookEvent(id) {
+  try {
+    const res = await api(`/api/bookings/${id}`, 'POST');
+    showAlert(res.message, 'success');
+    renderApp();
+  } catch (e) { showAlert(e.message, 'danger'); }
+}
+
+async function cancelBooking(id) {
+  try {
+    const res = await api(`/api/bookings/${id}/cancel`, 'PUT');
+    showAlert(res.message, 'warning');
+    renderApp();
+  } catch (e) { showAlert(e.message, 'danger'); }
+}
+
+async function loadHistory() {
+  const list = await api('/api/bookings/my-history');
+  document.getElementById('historyTable').innerHTML = list.map(b => `
+    <tr>
+      <td>${b.eventTitle}</td>
+      <td>${new Date(b.eventDate).toDateString()}</td>
+      <td><span class="badge ${b.status === 'Confirmed' ? 'bg-success' : 'bg-secondary'}">${b.status}</span></td>
+      <td>${b.status === 'Confirmed' ? `<button onclick="cancelBooking(${b.id})" class="btn btn-sm btn-outline-danger">Cancel</button>` : '-'}</td>
+    </tr>`).join('');
+}
+
+async function createEvent() {
+  try {
+    await api('/api/events', 'POST', {
+      title: document.getElementById('evTitle').value,
+      location: document.getElementById('evLoc').value,
+      maxCapacity: parseInt(document.getElementById('evCap').value),
+      eventDate: document.getElementById('evDate').value || new Date().toISOString(),
+      description: document.getElementById('evDesc').value,
+      isPublished: document.getElementById('evPub').checked
+    });
+    showAlert('Event created!', 'success');
+    renderApp();
+  } catch (e) { showAlert(e.message, 'danger'); }
+}
+
+async function togglePublish(id) {
+  await api(`/api/events/${id}/publish`, 'PATCH');
+  renderApp();
+}
+
+async function loadReports() {
+  const rep = await api('/api/reports/dashboard');
+  document.getElementById('kpiRow').innerHTML = `
+    <div class="col"><h4>${rep.totalEvents}</h4><small>Total Events</small></div>
+    <div class="col"><h4>${rep.publishedEvents}</h4><small>Published</small></div>
+    <div class="col"><h4>${rep.totalConfirmedRegistrations}</h4><small>Confirmed Bookings</small></div>
+    <div class="col"><h4>${rep.totalCancellations}</h4><small>Cancellations</small></div>`;
+  document.getElementById('reportTable').innerHTML = rep.eventBreakdown.map(e => `
+    <tr><td>${e.title}</td><td>${e.isPublished ? 'Published' : 'Draft'}</td><td>${e.bookedCount}/${e.maxCapacity}</td><td>${e.occupancyPercent}%</td></tr>`).join('');
+}
+
+async function assignRole() {
+  try {
+    const res = await api('/api/auth/assign-role', 'POST', {
+      email: document.getElementById('roleEmail').value,
+      role: document.getElementById('roleSelect').value
+    });
+    showAlert(res.message, 'success');
+  } catch (e) { showAlert(e.message, 'danger'); }
+}
+
+async function downloadCsv() {
+  const res = await fetch('/api/reports/export-csv', { headers: { 'Authorization': `Bearer ${auth.token}` } });
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'XYZ_Events_Report.csv';
+  a.click();
+}
+
+if (auth) renderApp();
+</script>
+</body>
+</html>
